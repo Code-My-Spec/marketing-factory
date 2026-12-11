@@ -1,0 +1,50 @@
+{
+  "lines": [
+    { "name": "plan", "stations": [
+      { "name": "research", "worker": "researcher" },
+      { "name": "interview", "worker": "desk", "buffer": 20 } ] },
+    { "name": "make", "stations": [ { "name": "write", "worker": "writer" } ] },
+    { "name": "ship", "stations": [
+      { "name": "approve", "worker": "desk", "buffer": 20 },
+      { "name": "publish", "worker": "publisher", "buffer": 20 },
+      { "name": "measured" } ] }
+  ],
+  "workers": [ { "name": "researcher" }, { "name": "writer" }, { "name": "publisher" }, { "name": "desk" }, { "name": "manager" } ],
+  "workflows": [
+    { "name": "research", "steps": [ { "name": "research", "actor": "agent" }, { "name": "brief", "actor": "agent" } ] },
+    { "name": "interview", "steps": [ { "name": "interview", "actor": "john" } ] },
+    { "name": "write", "steps": [
+      { "name": "write", "actor": "agent" },
+      { "name": "lint", "actor": "script", "on": { "failed": "write" } },
+      { "name": "images", "actor": "script" },
+      { "name": "gates", "actor": "script", "on": { "failed": "write" } },
+      { "name": "score", "actor": "script", "on": { "failed": "write" } },
+      { "name": "review", "actor": "agent", "on": { "failed": "write" } },
+      { "name": "facts", "actor": "agent", "on": { "failed": "write" } } ] },
+    { "name": "approve", "steps": [ { "name": "approve", "actor": "john" } ] },
+    { "name": "publish", "steps": [
+      { "name": "land", "actor": "script" },
+      { "name": "upload", "actor": "script" },
+      { "name": "press-publish", "actor": "john" },
+      { "name": "check-live", "actor": "script" } ] },
+    { "name": "resolve", "steps": [ { "name": "resolve", "actor": "john" } ] }
+  ],
+  "routings": [
+    { "kind": "post", "version": 1, "operations": [
+      { "at": "research", "run": "research" },
+      { "at": "interview", "run": "interview" },
+      { "at": "write", "run": "write" },
+      { "at": "approve", "run": "approve", "on": { "rejected": "write" } },
+      { "at": "publish", "run": "publish" },
+      { "at": "measured", "produces": ["search_numbers"] } ] },
+    { "kind": "refresh", "version": 1, "operations": [
+      { "at": "research", "run": "research" },
+      { "at": "write", "run": "write" },
+      { "at": "approve", "run": "approve", "on": { "rejected": "write" } },
+      { "at": "publish", "run": "publish" },
+      { "at": "measured", "produces": ["search_numbers"] } ] }
+  ],
+  "hold": { "worker": "manager", "run": "resolve" },
+  "hooks": { "perform": [".venv/bin/python", "step.py"], "check": [], "parts": [] },
+  "events": []
+}

@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""John's side of the marketing factory.
+
+  ./desk                          what is waiting on you, and what is being worked
+  ./desk order post <slug> "what it's about"
+  ./desk order refresh <slug> ["what to change"]
+  ./desk show <slug>              everything that has happened to an order
+  ./desk diff <slug>              what a refresh changed
+  ./desk answer <slug> <file>     your interview answers, from a file
+  ./desk yes <slug>               approve it
+  ./desk no <slug> "why"          send it back to the writer
+  ./desk published <slug>         you pressed Sync and Publish
+  ./desk retry <slug> ["why"]     send a held order back where it was
+  ./desk pass <slug>              send a held draft on to your approval as it is
+"""
+import json, pathlib, shutil, subprocess, sys, urllib.error, urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent
+NEEDS = {"interview": "wants to interview you", "approve": "wants your yes or no", "publish": "wants Sync and Publish", "hold": "is stuck"}
+
+
+def call(path, body=None):
+    port = (ROOT / "plant.db.port")
+    if not port.exists():
+        sys.exit("the factory isn't running: ./up")
+    req = urllib.request.Request(f"http://127.0.0.1:{port.read_text()}{path}", data=None if body is None else json.dumps(body).encode(), method="GET" if body is None else "POST")
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=10))
+    except urllib.error.HTTPError as e:
+        sys.exit(e.read().decode() or f"the factory said {e.code}")
+    except urllib.error.URLError:
+        sys.exit("the factory isn't running: ./up")
+
+
+def order(key):
+    found = [t for t in call("/travelers") if t["key"] == key]
+    return found[0] if found else sys.exit(f"there's no order {key}")
+
+
+def decide(key, station, step, verdict, note=""):
+    t = order(key)
+    if t["station"] != station or not t["parked"]:
+        sys.exit(f"{key} isn't waiting for that: it's at {t['station']}, {t['state']}")
+    call(f"/travelers/{key}/evidence", {"evidence": [{"name": step, "verdict": verdict, "note": note}]})
+    print(f"{key}: now at {order(key)['station']}")
+
+
+def last(t, name):
+    return next((e["note"] for e in reversed(t["evidence"]) if e["name"] == name and e["verdict"] == "done"), "")
+
+
+def board():
+    ts = sorted(call("/travelers"), key=lambda t: t["position"])
+    you = [t for t in ts if t["parked"]]
+    print("Waiting on you:" if you else "Nothing is waiting on you.")
+    for t in you:
+        print(f"  {t['key']} ({t['kind']}) {NEEDS.get(t['station'], 'waits at ' + t['station'])}")
+        if t["station"] == "approve":
+            print(f"    score {last(t, 'score')}, reviewer {last(t, 'review')}; read work/{t['key']}/post.md")
+        if t["station"] == "interview":
+            print(f"    questions in work/{t['key']}/brief.md")
+        if t["station"] == "hold":
+            why = next((e for e in reversed(t["evidence"]) if e["name"] == "arrived"), {})
+            print(f"    from {t['held_from']}: {why.get('verdict')}: {why.get('note', '')[:600]}")
+    rest = [t for t in ts if not t["parked"]]
+    if rest:
+        print("\nEverything else:")
+    for t in rest:
+        done = [e["name"] for e in t["evidence"] if e["name"] != "arrived"]
+        print(f"  {t['key']} ({t['kind']}) {t['station']}, {t['state']}" + (f", after {done[-1]}" if done else ""))
+
+
+def main(args):
+    match args:
+        case []: board()
+        case ["order", "post" | "refresh" as kind, key, *note]:
+            if any(t["key"] == key for t in call("/travelers")):
+                sys.exit(f"{key} is already on the line")
+            call("/travelers", {"kind": kind, "key": key, "station": "research", "note": " ".join(note)})
+            print(f"{key}: ordered")
+        case ["show", key]:
+            for e in order(key)["evidence"]:
+                print(f"{e['station']:10} {e['name']:14} {e['verdict']:8} {e['note'][:400]}")
+        case ["diff", key]:
+            subprocess.run(["git", "diff", "--no-index", "--word-diff", f"work/{key}/base.md", f"work/{key}/post.md"], cwd=ROOT)
+        case ["answer", key, file]:
+            shutil.copy(file, ROOT / "work" / key / "dictation.md")
+            decide(key, "interview", "interview", "done")
+        case ["yes", key]: decide(key, "approve", "approve", "done")
+        case ["no", key, *why] if why: decide(key, "approve", "approve", "rejected", " ".join(why))
+        case ["published", key]: decide(key, "publish", "press-publish", "done")
+        case ["retry", key, *why]: decide(key, "hold", "resolve", "done", " ".join(why))
+        case ["pass", key]:
+            t = order(key)
+            if t["station"] != "hold" or t["held_from"] != "write":
+                sys.exit(f"{key} isn't a held draft")
+            call("/travelers", {"kind": t["kind"], "key": key, "station": "approve"})
+            print(f"{key}: now at approve")
+        case _: sys.exit(__doc__)
+
+
+main(sys.argv[1:])

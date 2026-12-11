@@ -1,0 +1,7 @@
+work/
+.venv/
+.browsers/
+plant.db*
+*.log
+__pycache__/
+._*
