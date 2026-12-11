@@ -23,6 +23,11 @@ assert step.told({"evidence": [e("write", "done"), fail]}) == "lint: dash"
 assert step.told({"evidence": [fail, e("write", "done")]}) == ""
 assert "too long" in step.told({"evidence": [e("write", "done"), e("approve", "rejected", "too long"), e("arrived", "rejected", "too long")]})
 
+broke, sent = e("gates", "broken", "x"), e("resolve", "done")
+assert step.blameless({"evidence": [e("write", "done"), broke, e("arrived", "broken", "x"), sent, e("arrived", "done")]})
+assert not step.blameless({"evidence": [e("write", "done"), broke, e("resolve", "done", "also cut it down")]})
+assert not step.blameless({"evidence": [e("write", "broken"), sent]})
+
 steps = {s["name"] for w in json.load(open("factory.json"))["workflows"] for s in w["steps"]}
 assert steps == set(step.STEPS) | step.JOHN, steps ^ (set(step.STEPS) | step.JOHN)
 print("ok")

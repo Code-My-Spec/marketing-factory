@@ -16,6 +16,8 @@ OURS = ROOT / "plugin"  # everything we add
 PY = ROOT / ".venv/bin/python"
 SITE, IMAGES = "https://codemyspec.com", "https://images.codemyspec.com"
 REVIEW_PASS, SCORE_PASS, TRIES = 80, 70, 3
+# Free to run twice: a browser or a connection drops now and then.
+AGAIN = {"lint", "images", "gates", "score", "check-live"}
 JOHN = {"interview", "approve", "press-publish", "resolve"}
 
 DONE = {"verdict": "done"}
@@ -124,9 +126,18 @@ def told(traveler):
     """What the writer should hear: what failed since it last wrote, and what John said."""
     ev = traveler.get("evidence", [])
     last = max((i for i, e in enumerate(ev) if e["name"] == "write"), default=-1)
-    new = [f"{e['name']}: {e['note']}" for e in ev[last + 1:] if e.get("note") and e["name"] != "arrived" and e["verdict"] != "done"]
+    new = [f"{e['name']}: {e['note']}" for e in ev[last + 1:] if e.get("note") and e["name"] != "arrived" and e["verdict"] not in ("done", "broken")]
     john = [f"John said ({e['name']}): {e['note']}" for e in ev if e["name"] in ("approve", "resolve") and e.get("note")]
     return "\n\n".join(dict.fromkeys(john + new))
+
+
+def blameless(traveler):
+    """Whether the order is back from hold only because a later step broke: there's nothing new for the writer."""
+    ev = [e for e in traveler.get("evidence", []) if e["name"] != "arrived"]
+    if not ev or ev[-1]["name"] != "resolve" or ev[-1].get("note"):
+        return False
+    before = [e for e in ev if e["name"] != "resolve"]
+    return bool(before) and before[-1]["verdict"] == "broken" and before[-1]["name"] not in ("write", "research", "brief")
 
 
 # ---- the order's folder
@@ -224,6 +235,8 @@ def brief(o):
 
 
 def write(o):
+    if blameless(o.t):
+        return {**DONE, "note": "unchanged: a later step broke, not the post"}
     voice = o.dir / "voice"
     voice.mkdir(exist_ok=True)
     for name in ("tone-guide.md", "voice-profile.md", "blog-format.md"):
@@ -389,7 +402,14 @@ def main():
     if name in JOHN:
         return {}
     try:
-        said = STEPS[name](Order(traveler))
+        order = Order(traveler)
+        try:
+            said = STEPS[name](order)
+        except Broken:
+            if name not in AGAIN:
+                raise
+            time.sleep(5)
+            said = STEPS[name](order)
     except Broken as why:
         return {"verdict": "broken", "note": str(why)}
     except Exception as why:
