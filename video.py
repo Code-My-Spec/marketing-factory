@@ -657,14 +657,14 @@ def youtube():
     os.environ.setdefault("YOUTUBE_CLIENT_SECRETS", str(home / "secrets/client_secret.json"))
     os.environ.setdefault("YOUTUBE_TOKEN_FILE", str(home / "secrets/token.json"))
     import server
-    return server, server.YouTubeClient(server.AuthConfig())
+    return server, server.McpServer().youtube
 
 
 def on_youtube(yt, title):
-    for v in yt.list_videos(50).get("items", []):
-        if v["snippet"]["title"].strip() == title.strip():
-            vid = v.get("contentDetails", {}).get("videoId") or v["snippet"].get("resourceId", {}).get("videoId") or v["id"]
-            return vid if isinstance(vid, str) else vid.get("videoId")
+    for v in yt.list_videos(25)["items"]:
+        snippet = v["playlistItem"]["snippet"]
+        if snippet["title"].removesuffix("#Shorts").strip() == title.strip():
+            return snippet["resourceId"]["videoId"]
     raise Broken(f"{title!r} isn't on YouTube yet")
 
 
