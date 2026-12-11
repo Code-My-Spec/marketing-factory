@@ -14,17 +14,17 @@
   ./desk retake <slug> "what"     film something more for a video
   ./desk dates <slug>             new posting times for a video
   ./desk posted <slug> "<post>" yes|no     whether a post that broke off is in Postiz
-  ./desk aired <slug>             the video is out on YouTube
+  ./desk aired <slug>             the video is out on YouTube (the factory notices by itself, half an hour after the last post)
   ./desk published <slug>         you pressed Sync and Publish
   ./desk retry <slug> ["why"]     send a held order back where it was
   ./desk pass <slug>              send a held draft on to your approval as it is
 """
-import json, pathlib, shutil, subprocess, sys, urllib.error, urllib.request
+import datetime, json, pathlib, shutil, subprocess, sys, urllib.error, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent
 NEEDS = {"interview": "wants to interview you", "approve": "wants your yes or no", "publish": "wants Sync and Publish", "hold": "is stuck"}
 VIDEO = {"interview": ("wants your yes or no on the plan", "plan.md"), "film": ("wants you on camera", "plan.md"), "edit": ("wants you to watch the rough cut", "rough.mp4"),
-         "approve": ("wants your yes or no", "video.mp4"), "publish": ("is scheduled; tell me once it's out", "posts.json")}
+         "approve": ("wants your yes or no", "video.mp4"), "publish": ("is scheduled, and finishes itself once it's out", "posts.json")}
 YES = {"interview": "agree", "edit": "look", "approve": "approve"}
 
 
@@ -94,6 +94,16 @@ def board():
         print(f"  {t['key']} ({t['kind']}) {t['station']}, {t['state']}" + (f", after {done[-1]}" if done else ""))
 
 
+def out():
+    """Moves on every video whose last YouTube post went out over half an hour ago."""
+    ago = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for t in call("/travelers"):
+        if t["kind"] == "video" and t["station"] == "publish" and t["parked"] and last(t, "schedule"):
+            when = [p[2] for p in json.loads((ROOT / "work" / t["key"] / "posts.json").read_text()) if p[1] == "youtube"]
+            if when and max(when) < ago:
+                decide(t["key"], "publish", "aired", "done")
+
+
 def main(args):
     match args:
         case []: board()
@@ -128,6 +138,7 @@ def main(args):
             if done.pop("trying", None) and there == "yes":
                 done[post] = "John checked"
             p.write_text(json.dumps(done))
+        case ["out"]: out()
         case ["aired", key]: decide(key, "publish", "aired", "done")
         case ["published", key]: decide(key, "publish", "press-publish", "done")
         case ["retry", key, *why]: decide(key, "hold", "resolve", "done", " ".join(why))

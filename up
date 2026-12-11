@@ -5,6 +5,8 @@ H="${HARNESS:-../factory/target/release/harness}"
 rm -f plant.db.port
 "$H" serve factory.json --db plant.db --port 0 &
 S=$!
-trap 'kill $S 2>/dev/null' EXIT
+trap 'kill $S $W 2>/dev/null' EXIT
 while [ ! -s plant.db.port ]; do kill -0 $S || exit 1; sleep 0.2; done
+(while sleep 600; do ./desk out; done) &
+W=$!
 "$H" work --url "http://127.0.0.1:$(cat plant.db.port)" --name marketing --free researcher=2 --free writer=2 --free editor=1 --free publisher=1 --free desk=2 --free manager=1
