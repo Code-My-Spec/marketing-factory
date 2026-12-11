@@ -11,7 +11,8 @@ GITHUB = ROOT.parent
 DOCS = GITHUB / "code_my_spec_docs"
 APP = GITHUB / "code_my_spec"
 MARKETING = GITHUB / "marketing"
-PLUGIN = ROOT / "vendor/claude-blog"
+PLUGIN = ROOT / "vendor/claude-blog"  # someone else's, never edited
+OURS = ROOT / "plugin"  # everything we add
 PY = ROOT / ".venv/bin/python"
 SITE, IMAGES = "https://codemyspec.com", "https://images.codemyspec.com"
 REVIEW_PASS, SCORE_PASS, TRIES = 80, 70, 3
@@ -153,12 +154,12 @@ class Order:
         return self.read("base.md", "") or None
 
     def agent(self, prompt, tools, agent=None, schema=None, see=()):
-        """One Claude run with the whole plugin loaded, in the order's folder."""
-        cmd = ["claude", "-p", "--plugin-dir", PLUGIN, "--setting-sources", "project", "--strict-mcp-config",
+        """One Claude run with both plugins loaded, in the order's folder."""
+        cmd = ["claude", "-p", "--plugin-dir", PLUGIN, "--plugin-dir", OURS, "--setting-sources", "project", "--strict-mcp-config",
                "--tools", ",".join(tools), "--allowedTools", ",".join(tools), "--permission-mode", "acceptEdits",
                "--max-budget-usd", "15", "--output-format", "json"]
         if agent:
-            cmd += ["--agent", f"claude-blog:{agent}"]
+            cmd += ["--agent", agent]
         if schema:
             cmd += ["--json-schema", json.dumps(schema)]
         for folder in see:
@@ -180,7 +181,7 @@ class Order:
         return said["result"]
 
     def prompt(self, name, **parts):
-        text = (ROOT / "prompts" / f"{name}.md").read_text()
+        text = (OURS / "prompts" / f"{name}.md").read_text()
         parts = {"key": self.key, "kind": self.kind, "note": self.t.get("note") or "(none)", "today": time.strftime("%Y-%m-%d"), **parts}
         return re.sub(r"\{\{(\w+)\}\}", lambda m: str(parts[m.group(1)]), text)
 
@@ -212,7 +213,7 @@ def research(o):
         o.save("post.md", mine[1])
     o.save("site.md", "\n".join(site))
     o.save("research.md", o.agent(o.prompt("research", post=mine[1] if mine else "(a new post: nothing yet)", site="\n".join(site)),
-                                  ["WebSearch", "WebFetch"], agent="blog-researcher"))
+                                  ["WebSearch", "WebFetch"], agent="claude-blog:blog-researcher"))
     return DONE
 
 
@@ -228,7 +229,7 @@ def write(o):
     for name in ("tone-guide.md", "voice-profile.md", "blog-format.md"):
         shutil.copy(MARKETING / name, voice / name)
     o.agent(o.prompt("write", told=told(o.t) or "(first draft)", has_dictation="yes" if (o.dir / "dictation.md").exists() else "no"),
-            ["Read", "Edit", "Write", "Grep", "Glob", "Skill"])
+            ["Read", "Edit", "Write", "Grep", "Glob", "Skill"], agent="codemyspec-marketing:post-writer")
     if split(o.read("post.md")) and o.base() and o.read("post.md") == o.base():
         raise Broken("the writer changed nothing")
     return DONE
@@ -315,7 +316,7 @@ def review(o):
     d = o.dir / "check"
     said = o.agent(o.prompt("review", draft=d / f"{o.key}.md", preview=o.dir / "preview.html", references=refs / "references",
                             templates=refs / "templates", nonce=secrets.token_hex(16)),
-                   ["Read", "Grep", "Glob"], agent="blog-reviewer", see=[refs])
+                   ["Read", "Grep", "Glob"], agent="claude-blog:blog-reviewer", see=[refs])
     o.save("review.md", said)
     total, critical = verdict_of(said)
     if critical or total < REVIEW_PASS:
@@ -330,7 +331,7 @@ FACTS = {"type": "object", "required": ["report", "wrong"], "properties": {
 
 def facts(o):
     o_prev = o.read("facts.md", "") or "(not checked before: check every claim)"
-    said = o.agent(o.prompt("facts", post=o.read("post.md"), before=o_prev), ["WebSearch", "WebFetch"], schema=FACTS)
+    said = o.agent(o.prompt("facts", post=o.read("post.md"), before=o_prev), ["WebSearch", "WebFetch"], agent="codemyspec-marketing:fact-checker", schema=FACTS)
     o.save("facts.md", said["report"] + ("\n\n## Wrong or unsupported\n" + "\n".join(f"- {w}" for w in said["wrong"]) if said["wrong"] else ""))
     return failed("\n".join(said["wrong"])) if said["wrong"] else DONE
 

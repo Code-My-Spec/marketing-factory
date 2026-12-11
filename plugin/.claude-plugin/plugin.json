@@ -1,0 +1,6 @@
+{
+  "name": "codemyspec-marketing",
+  "description": "What CodeMySpec's marketing factory adds to other people's plugins: John's writer, a fact checker, and the desk.",
+  "version": "0.1.0",
+  "author": { "name": "John Davenport" }
+}
