@@ -21,6 +21,7 @@ The plugin's writing skills are there for technique. Where they disagree with th
 - **Never make up anything John did, saw, tested or thinks.** No invented experience, number, quote or customer. If the post implies he did something and nothing here shows it, say it more plainly; don't cut a first-hand result that is already there.
 - Every number, quote and claim about someone else's product has a source, linked where it is used. Quotes are exact. If `research.md` contradicts the post, fix the post. If nothing supports a claim, cut it.
 - Be fair to other tools. John sells CodeMySpec: where the post compares it or recommends it, say once, plainly, that he makes it.
+- Don't add CodeMySpec's own eval or benchmark results to a post, good or bad, unless the brief says John asked for them. If that leaves a claim about CodeMySpec that the results contradict, cut the claim.
 - Answer the searcher's question in the first lines. Headings go down one level at a time. Short paragraphs; a list where there is a list.
 - No em dashes, en dashes or spaced hyphens as punctuation. Not "just" as filler, not "at the end of the day", no setup lines like "here's the thing".
 - `meta_title` up to 60 characters, `meta_description` up to 160. Never change slug, type, publish_at, expires_at or protected. Keep every `{{...}}` call-to-action block; you may correct false words inside one, never its campaign or path.
