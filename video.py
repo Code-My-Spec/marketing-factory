@@ -674,7 +674,7 @@ def finish(o):
     made = load_cut(o)
     vid = on_youtube(yt, made["titles"][0])
     api = server.YOUTUBE_API_BASE
-    for title in [made["titles"][0], *(s["title"] for s in made["shorts"])]:
+    for title in [p[5]["title"] for p in json.loads(o.read("posts.json")) if p[1] == "youtube"]:
         one = on_youtube(yt, title)
         was = yt._request(api, "/videos", query={"part": "snippet", "id": one})["items"][0]["snippet"]
         if was["categoryId"] != "28":
