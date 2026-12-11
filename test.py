@@ -14,6 +14,8 @@ assert "160" in step.lint_problems(POST.replace('"D"', '"' + "D" * 161 + '"'))[0
 
 assert step.verdict_of('x <!-- review-verdict:v1\n{"overall_score": 71, "p0_open": ["bad"]}\n-->') == (71, ["bad"])
 
+assert step.wrong_in('ok\n```json\n{"wrong": ["a {b}"]}\n```') == ["a {b}"]
+
 e = lambda n, v, note="": {"name": n, "verdict": v, "note": note}
 fail = e("lint", "failed", "dash")
 assert not step.stuck({"evidence": [e("arrived", ""), fail]}, "lint")

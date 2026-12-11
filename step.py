@@ -164,15 +164,13 @@ class Order:
     def base(self):
         return self.read("base.md", "") or None
 
-    def agent(self, prompt, tools, agent=None, schema=None, see=()):
+    def agent(self, prompt, tools, agent=None, see=()):
         """One Claude run with both plugins loaded, in the order's folder."""
         cmd = ["claude", "-p", "--plugin-dir", PLUGIN, "--plugin-dir", OURS, "--setting-sources", "project", "--strict-mcp-config",
                "--tools", ",".join(tools), "--allowedTools", ",".join(tools), "--permission-mode", "acceptEdits",
                "--max-budget-usd", "15", "--output-format", "json"]
         if agent:
             cmd += ["--agent", agent]
-        if schema:
-            cmd += ["--json-schema", json.dumps(schema)]
         for folder in see:
             cmd += ["--add-dir", str(folder)]
         began = time.time()
@@ -185,10 +183,6 @@ class Order:
             log.write(f"{time.strftime('%F %T')} {agent or tools} {time.time() - began:.0f}s ${said.get('total_cost_usd') or 0:.2f}\n")
         if said.get("is_error"):
             raise Broken(f"the agent failed: {str(said.get('result') or said.get('subtype'))[-800:]}")
-        if schema:
-            if not said.get("structured_output"):
-                raise Broken("the agent gave no structured answer")
-            return said["structured_output"]
         return said["result"]
 
     def prompt(self, name, **parts):
@@ -280,7 +274,8 @@ def gates(o):
     for gate in (2, 3, 5):  # 1 asks what tools there are; 4 is the review step, with our own pass mark
         ran = sh(PY, PLUGIN / "scripts/blog_preflight.py", "--draft", d, "--gate", gate, "--json", cwd=o.dir, ok=(0, 1))
         for g in json.loads(ran.stdout)["gates"]:
-            out += [f"gate {g['gate']} ({g['name']}): {v}" for v in g["violations"]]
+            # A site that turns robots away still opens for a reader.
+            out += [f"gate {g['gate']} ({g['name']}): {v}" for v in g["violations"] if not re.search(r"link returned (401|403|405|429|999)\b", v)]
     return failed("\n".join(out)) if out else DONE
 
 
@@ -334,15 +329,20 @@ def review(o):
     return {**DONE, "note": str(total)}
 
 
-FACTS = {"type": "object", "required": ["report", "wrong"], "properties": {
-    "report": {"type": "string"}, "wrong": {"type": "array", "items": {"type": "string"}}}}
+def wrong_in(report):
+    """The wrong claims in a fact check, from the JSON block it ends with."""
+    m = re.findall(r"```json\s*(\{.*?\})\s*```", report, re.S)
+    if not m:
+        raise Broken("the fact checker didn't end with its list of wrong claims")
+    return json.loads(m[-1])["wrong"]
 
 
 def facts(o):
-    o_prev = o.read("facts.md", "") or "(not checked before: check every claim)"
-    said = o.agent(o.prompt("facts", post=o.read("post.md"), before=o_prev), ["WebSearch", "WebFetch"], agent="codemyspec-marketing:fact-checker", schema=FACTS)
-    o.save("facts.md", said["report"] + ("\n\n## Wrong or unsupported\n" + "\n".join(f"- {w}" for w in said["wrong"]) if said["wrong"] else ""))
-    return failed("\n".join(said["wrong"])) if said["wrong"] else DONE
+    before = o.read("facts.md", "") or "(not checked before: check every claim)"
+    said = o.agent(o.prompt("facts", post=o.read("post.md"), before=before), ["WebSearch", "WebFetch"], agent="codemyspec-marketing:fact-checker")
+    o.save("facts.md", said)
+    wrong = wrong_in(said)
+    return failed("\n".join(wrong)) if wrong else DONE
 
 
 def land(o):
