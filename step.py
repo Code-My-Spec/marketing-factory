@@ -272,17 +272,13 @@ def images(o):
     return {**DONE, "note": "made a new hero and social image"}
 
 
-def scripts_env():
-    return {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(ROOT / ".browsers")}
-
-
 def gates(o):
     d = o.dir / "check"
     (d / f"{o.key}.md").write_text(prepared(o.key, o.read("post.md")))
-    sh(PY, PLUGIN / "scripts/blog_render.py", "--md", d / f"{o.key}.md", "--out-dir", d, "--json", env=scripts_env(), cwd=o.dir)
+    sh(PY, PLUGIN / "scripts/blog_render.py", "--md", d / f"{o.key}.md", "--out-dir", d, "--json", cwd=o.dir)
     out = []
     for gate in (2, 3, 5):  # 1 asks what tools there are; 4 is the review step, with our own pass mark
-        ran = sh(PY, PLUGIN / "scripts/blog_preflight.py", "--draft", d, "--gate", gate, "--json", env=scripts_env(), cwd=o.dir, ok=(0, 1))
+        ran = sh(PY, PLUGIN / "scripts/blog_preflight.py", "--draft", d, "--gate", gate, "--json", cwd=o.dir, ok=(0, 1))
         for g in json.loads(ran.stdout)["gates"]:
             out += [f"gate {g['gate']} ({g['name']}): {v}" for v in g["violations"]]
     return failed("\n".join(out)) if out else DONE

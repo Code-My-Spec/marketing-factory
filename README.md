@@ -11,4 +11,4 @@ Write's checks, cheapest first: Vale and house rules, claude-blog's file, layout
 
 A merge happens only after you approve, and going live only when you press Sync and Publish. Publishing needs `aws login`. `search_numbers` isn't recorded by anything yet.
 
-Set up: `git submodule update --init`, a `.venv` with `playwright markdown pillow requests beautifulsoup4`, `PLAYWRIGHT_BROWSERS_PATH=.browsers .venv/bin/playwright install chromium`, and `cargo build --release` in `../factory`. Test: `.venv/bin/python test.py`.
+Set up: `git submodule update --init`, a `.venv` with `playwright markdown pillow requests beautifulsoup4`, `.venv/bin/playwright install --only-shell chromium` (into its usual folder on the internal disk: run by the factory, Chrome crashed from the external one), and `cargo build --release` in `../factory`. Test: `.venv/bin/python test.py`.
