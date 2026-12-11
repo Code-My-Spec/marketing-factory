@@ -1,6 +1,7 @@
 work/
-.venv/
+.venv
 plant.db*
 *.log
 __pycache__/
 ._*
+node_modules/

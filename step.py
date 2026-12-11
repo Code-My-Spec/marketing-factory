@@ -122,10 +122,10 @@ def stuck(traveler, name):
     return sum(e["name"] == name and e["verdict"] == "failed" for e in visit) >= TRIES - 1
 
 
-def told(traveler):
+def told(traveler, writer="write"):
     """What the writer should hear: what failed since it last wrote, and what John said."""
     ev = traveler.get("evidence", [])
-    last = max((i for i, e in enumerate(ev) if e["name"] == "write"), default=-1)
+    last = max((i for i, e in enumerate(ev) if e["name"] == writer), default=-1)
     new = [f"{e['name']}: {e['note']}" for e in ev[last + 1:] if e.get("note") and e["name"] != "arrived" and e["verdict"] not in ("done", "broken")]
     john = [f"John said ({e['name']}): {e['note']}" for e in ev if e["name"] in ("approve", "resolve") and e.get("note")]
     return "\n\n".join(dict.fromkeys(john + new))
@@ -137,7 +137,7 @@ def blameless(traveler):
     if not ev or ev[-1]["name"] != "resolve" or ev[-1].get("note"):
         return False
     before = [e for e in ev if e["name"] != "resolve"]
-    return bool(before) and before[-1]["verdict"] == "broken" and before[-1]["name"] not in ("write", "research", "brief")
+    return bool(before) and before[-1]["verdict"] == "broken" and before[-1]["name"] not in ("write", "research", "brief", "cut")
 
 
 # ---- the order's folder
@@ -164,11 +164,13 @@ class Order:
     def base(self):
         return self.read("base.md", "") or None
 
-    def agent(self, prompt, tools, agent=None, see=()):
+    def agent(self, prompt, tools, agent=None, see=(), plugins=()):
         """One Claude run with both plugins loaded, in the order's folder."""
         cmd = ["claude", "-p", "--plugin-dir", PLUGIN, "--plugin-dir", OURS, "--setting-sources", "project", "--strict-mcp-config",
                "--tools", ",".join(tools), "--allowedTools", ",".join(tools), "--permission-mode", "acceptEdits",
                "--max-budget-usd", "15", "--output-format", "json"]
+        for plugin in plugins:
+            cmd += ["--plugin-dir", plugin]
         if agent:
             cmd += ["--agent", agent]
         for folder in see:
@@ -416,4 +418,6 @@ def main():
 
 
 if __name__ == "__main__":
-    print(json.dumps(main()))
+    import step  # this file again by name, so video.py and this share one copy
+    import video  # adds the video order's steps
+    print(json.dumps(step.main()))

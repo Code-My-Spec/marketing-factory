@@ -2,14 +2,17 @@
   "lines": [
     { "name": "plan", "stations": [
       { "name": "research", "worker": "researcher" },
-      { "name": "interview", "worker": "desk", "buffer": 20 } ] },
-    { "name": "make", "stations": [ { "name": "write", "worker": "writer" } ] },
+      { "name": "interview", "worker": "desk", "buffer": 20 },
+      { "name": "film", "worker": "desk", "buffer": 20 } ] },
+    { "name": "make", "stations": [
+      { "name": "write", "worker": "writer" },
+      { "name": "edit", "worker": "editor" } ] },
     { "name": "ship", "stations": [
       { "name": "approve", "worker": "desk", "buffer": 20 },
       { "name": "publish", "worker": "publisher", "buffer": 20 },
       { "name": "measured" } ] }
   ],
-  "workers": [ { "name": "researcher" }, { "name": "writer" }, { "name": "publisher" }, { "name": "desk" }, { "name": "manager" } ],
+  "workers": [ { "name": "researcher" }, { "name": "writer" }, { "name": "editor" }, { "name": "publisher" }, { "name": "desk" }, { "name": "manager" } ],
   "workflows": [
     { "name": "research", "steps": [ { "name": "research", "actor": "agent" }, { "name": "brief", "actor": "agent" } ] },
     { "name": "interview", "steps": [ { "name": "interview", "actor": "john" } ] },
@@ -27,9 +30,38 @@
       { "name": "upload", "actor": "script" },
       { "name": "press-publish", "actor": "john" },
       { "name": "check-live", "actor": "script" } ] },
+    { "name": "video-research", "steps": [ { "name": "video-research", "actor": "agent" } ] },
+    { "name": "video-plan", "steps": [
+      { "name": "plan", "actor": "agent" },
+      { "name": "agree", "actor": "john", "on": { "rejected": "plan" } } ] },
+    { "name": "film", "steps": [
+      { "name": "film", "actor": "john" },
+      { "name": "takes", "actor": "script", "on": { "failed": "film" } },
+      { "name": "keep", "actor": "script" } ] },
+    { "name": "edit", "steps": [
+      { "name": "cut", "actor": "agent", "on": { "failed": "cut" } },
+      { "name": "claims", "actor": "agent", "on": { "failed": "cut" } },
+      { "name": "rough", "actor": "script" },
+      { "name": "look", "actor": "john", "on": { "rejected": "cut" } },
+      { "name": "art", "actor": "agent", "on": { "failed": "art" } },
+      { "name": "final", "actor": "script" },
+      { "name": "polish", "actor": "agent", "on": { "failed": "art" } },
+      { "name": "dates", "actor": "script" } ] },
+    { "name": "video-publish", "steps": [
+      { "name": "schedule", "actor": "script" },
+      { "name": "aired", "actor": "john" },
+      { "name": "finish", "actor": "script" } ] },
     { "name": "resolve", "steps": [ { "name": "resolve", "actor": "john" } ] }
   ],
   "routings": [
+    { "kind": "video", "version": 1, "operations": [
+      { "at": "research", "run": "video-research" },
+      { "at": "interview", "run": "video-plan" },
+      { "at": "film", "run": "film" },
+      { "at": "edit", "run": "edit", "on": { "retake": "film" } },
+      { "at": "approve", "run": "approve", "on": { "rejected": "edit", "retake": "film" } },
+      { "at": "publish", "run": "video-publish" },
+      { "at": "measured", "produces": ["video_numbers"] } ] },
     { "kind": "post", "version": 1, "operations": [
       { "at": "research", "run": "research" },
       { "at": "interview", "run": "interview" },

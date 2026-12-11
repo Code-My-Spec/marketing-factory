@@ -7,4 +7,4 @@ rm -f plant.db.port
 S=$!
 trap 'kill $S 2>/dev/null' EXIT
 while [ ! -s plant.db.port ]; do kill -0 $S || exit 1; sleep 0.2; done
-"$H" work --url "http://127.0.0.1:$(cat plant.db.port)" --name marketing --free researcher=2 --free writer=2 --free publisher=1 --free desk=2 --free manager=1
+"$H" work --url "http://127.0.0.1:$(cat plant.db.port)" --name marketing --free researcher=2 --free writer=2 --free editor=1 --free publisher=1 --free desk=2 --free manager=1

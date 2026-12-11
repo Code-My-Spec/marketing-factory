@@ -1,3 +1,6 @@
 [submodule "vendor/claude-blog"]
 	path = vendor/claude-blog
 	url = https://github.com/AgriciDaniel/claude-blog
+[submodule "vendor/claude-youtube"]
+	path = vendor/claude-youtube
+	url = https://github.com/AgriciDaniel/claude-youtube

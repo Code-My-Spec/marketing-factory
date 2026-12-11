@@ -4,11 +4,17 @@
   ./desk                          what is waiting on you, and what is being worked
   ./desk order post <slug> "what it's about"
   ./desk order refresh <slug> ["what to change"]
+  ./desk order video <slug> "what it's about"
   ./desk show <slug>              everything that has happened to an order
   ./desk diff <slug>              what a refresh changed
   ./desk answer <slug> <file>     your interview answers, from a file
-  ./desk yes <slug>               approve it
-  ./desk no <slug> "why"          send it back to the writer
+  ./desk yes <slug>               say yes to what it's waiting for: a plan, a rough cut, or the finished thing
+  ./desk no <slug> "why"          send it back with your note
+  ./desk filmed <slug> ["recording" ...]   you're done filming; names pick recordings, like "2026-12-11 10-30-00"
+  ./desk retake <slug> "what"     film something more for a video
+  ./desk dates <slug>             new posting times for a video
+  ./desk posted <slug> "<post>" yes|no     whether a post that broke off is in Postiz
+  ./desk aired <slug>             the video is out on YouTube
   ./desk published <slug>         you pressed Sync and Publish
   ./desk retry <slug> ["why"]     send a held order back where it was
   ./desk pass <slug>              send a held draft on to your approval as it is
@@ -17,6 +23,9 @@ import json, pathlib, shutil, subprocess, sys, urllib.error, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent
 NEEDS = {"interview": "wants to interview you", "approve": "wants your yes or no", "publish": "wants Sync and Publish", "hold": "is stuck"}
+VIDEO = {"interview": ("wants your yes or no on the plan", "plan.md"), "film": ("wants you on camera", "plan.md"), "edit": ("wants you to watch the rough cut", "rough.mp4"),
+         "approve": ("wants your yes or no", "video.mp4"), "publish": ("is scheduled; tell me once it's out", "posts.json")}
+YES = {"interview": "agree", "edit": "look", "approve": "approve"}
 
 
 def call(path, body=None):
@@ -45,6 +54,14 @@ def decide(key, station, step, verdict, note=""):
     print(f"{key}: now at {order(key)['station']}")
 
 
+def answer(key, verdict, note=""):
+    t = order(key)
+    step = YES.get(t["station"]) if t["kind"] == "video" else "approve"
+    if not step:
+        sys.exit(f"{key} isn't waiting for a yes or no: it's at {t['station']}")
+    decide(key, t["station"] if t["kind"] == "video" else "approve", step, verdict, note)
+
+
 def last(t, name):
     return next((e["note"] for e in reversed(t["evidence"]) if e["name"] == name and e["verdict"] == "done"), "")
 
@@ -54,6 +71,13 @@ def board():
     you = [t for t in ts if t["parked"]]
     print("Waiting on you:" if you else "Nothing is waiting on you.")
     for t in you:
+        if t["kind"] == "video" and t["station"] in VIDEO:
+            what, file = VIDEO[t["station"]]
+            print(f"  {t['key']} (video) {what}: work/{t['key']}/{file}")
+            for e in t["evidence"][-3:]:
+                if e["verdict"] == "failed" or e["name"] in ("dates", "keep", "polish") and e["note"]:
+                    print(f"    {e['name']}: {e['note'][:600]}")
+            continue
         print(f"  {t['key']} ({t['kind']}) {NEEDS.get(t['station'], 'waits at ' + t['station'])}")
         if t["station"] == "approve":
             print(f"    score {last(t, 'score')}, reviewer {last(t, 'review')}; read work/{t['key']}/post.md")
@@ -73,7 +97,7 @@ def board():
 def main(args):
     match args:
         case []: board()
-        case ["order", "post" | "refresh" as kind, key, *note]:
+        case ["order", "post" | "refresh" | "video" as kind, key, *note]:
             if any(t["key"] == key for t in call("/travelers")):
                 sys.exit(f"{key} is already on the line")
             call("/travelers", {"kind": kind, "key": key, "station": "research", "note": " ".join(note)})
@@ -84,10 +108,27 @@ def main(args):
         case ["diff", key]:
             subprocess.run(["git", "diff", "--no-index", "--word-diff", f"work/{key}/base.md", f"work/{key}/post.md"], cwd=ROOT)
         case ["answer", key, file]:
+            if order(key)["kind"] == "video":
+                sys.exit(f"{key} is a video: film it, then ./desk filmed {key}")
             shutil.copy(file, ROOT / "work" / key / "dictation.md")
             decide(key, "interview", "interview", "done")
-        case ["yes", key]: decide(key, "approve", "approve", "done")
-        case ["no", key, *why] if why: decide(key, "approve", "approve", "rejected", " ".join(why))
+        case ["yes", key]: answer(key, "done")
+        case ["no", key, *why] if why: answer(key, "rejected", " ".join(why))
+        case ["filmed", key, *names]: decide(key, "film", "film", "done", ", ".join(names))
+        case ["retake", key, *what] if what:
+            if order(key)["station"] not in ("edit", "approve"):
+                sys.exit(f"{key} isn't being edited or approved")
+            answer(key, "retake", " ".join(what))
+        case ["dates", key]:
+            ran = subprocess.run([ROOT / ".venv/bin/python", "step.py"], cwd=ROOT, input=json.dumps({"step": {"name": "dates"}, "traveler": order(key)}), capture_output=True, text=True)
+            print(json.loads(ran.stdout)["note"] if ran.stdout else ran.stderr)
+        case ["posted", key, post, "yes" | "no" as there]:
+            p = ROOT / "work" / key / "posted.json"
+            done = json.loads(p.read_text())
+            if done.pop("trying", None) and there == "yes":
+                done[post] = "John checked"
+            p.write_text(json.dumps(done))
+        case ["aired", key]: decide(key, "publish", "aired", "done")
         case ["published", key]: decide(key, "publish", "press-publish", "done")
         case ["retry", key, *why]: decide(key, "hold", "resolve", "done", " ".join(why))
         case ["pass", key]:
